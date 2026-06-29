@@ -1,0 +1,63 @@
+<template>
+  <div class="map-container">
+    <div id="map" ref="mapContainer"></div>
+  </div>
+</template>
+
+<script setup lang="ts">
+// 1. 确保加上了 lang="ts"
+import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import * as Cesium from 'cesium'
+import 'cesium/Build/Cesium/Widgets/widgets.css'
+
+// 2. 正确的 TypeScript 泛型语法
+const mapContainer = useTemplateRef<HTMLDivElement>('mapContainer')
+const viewerRef = shallowRef<Cesium.Viewer | null>(null)
+
+onMounted(async () => {
+  if (!mapContainer.value) return
+  Cesium.Ion.defaultAccessToken =
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI3YmIzM2ZlZC0yZjYzLTQ0ZDAtYTE5MC1kM2I2OWRlMDY3MzYiLCJpZCI6MjMzOTkyLCJpYXQiOjE3NjQwNDc4NjZ9.1oekX2sTkAfPKBTTCv9FMfdGTpEDEzqBwEjTTCnwebg'
+
+  // 1. 初始化 Viewer
+  const viewer = new Cesium.Viewer(mapContainer.value, {
+    // baseLayer: false, // ✨ 替换旧版的 imageryProvider: false
+    baseLayerPicker: false,
+  })
+  viewerRef.value = viewer
+
+  //   // 2. 添加影像图层TS
+  const xyz = new Cesium.UrlTemplateImageryProvider({
+    url: '//data.mars3d.cn/tile/img/{z}/{x}/{y}.jpg',
+  })
+  viewer.imageryLayers.addImageryProvider(xyz)
+
+  // 3. 地形与深度监测
+  viewer.terrainProvider = await Cesium.CesiumTerrainProvider.fromUrl('//data.mars3d.cn/terrain')
+  viewer.scene.globe.depthTestAgainstTerrain = true
+})
+// 销毁时释放内存
+onUnmounted(() => {
+  if (viewerRef.value) {
+    viewerRef.value.destroy()
+  }
+})
+</script>
+
+<style scoped>
+.map-container {
+  margin: 0;
+  overflow: hidden;
+  background: #fff;
+  width: 100%;
+  height: 100vh;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+}
+</style>
