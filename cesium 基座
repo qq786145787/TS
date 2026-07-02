@@ -1,63 +1,114 @@
 <template>
-  <div class="map-container">
-    <div id="map" ref="mapContainer"></div>
+  <div class="map_wrapper">
+    <div id="cesiumContainer" ref="mapRef"></div>
+    <div class="error_overLaye" v-if="errorMessage">{{ errorMessage }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
-// 1. 确保加上了 lang="ts"
-import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
+import { markRaw, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import * as turf from '@turf/turf'
 
-// 2. 正确的 TypeScript 泛型语法
-const mapContainer = useTemplateRef<HTMLDivElement>('mapContainer')
+// 1. 明确定义 shallowRef 的泛型类型
 const viewerRef = shallowRef<Cesium.Viewer | null>(null)
+// 2. 明确定义 DOM ref 的泛型类型
+const mapRef = ref<HTMLDivElement | null>(null)
+const errorMessage = ref<string>('')
 
-onMounted(async () => {
-  if (!mapContainer.value) return
+// .....................自定义材质...................................................
+
+// .....................自定义材质...................................................
+
+//=================================initCesium=====================================================
+const initCesium = async (): Promise<void> => {
   Cesium.Ion.defaultAccessToken =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI3YmIzM2ZlZC0yZjYzLTQ0ZDAtYTE5MC1kM2I2OWRlMDY3MzYiLCJpZCI6MjMzOTkyLCJpYXQiOjE3NjQwNDc4NjZ9.1oekX2sTkAfPKBTTCv9FMfdGTpEDEzqBwEjTTCnwebg'
 
-  // 1. 初始化 Viewer
-  const viewer = new Cesium.Viewer(mapContainer.value, {
-    // baseLayer: false, // ✨ 替换旧版的 imageryProvider: false
-    baseLayerPicker: false,
-  })
+  // 安全检查：确保 DOM 元素已挂载
+  if (!mapRef.value) return
+
+  // 1. 定义谷歌地图的瓦片地址
+  const googleMapUrl = 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}'
+  // (注: lyrs=s 是卫星图, lyrs=m 是路网图)
+
+  // 2. 直接创建图层
+  const googleLayer = new Cesium.ImageryLayer(
+    new Cesium.UrlTemplateImageryProvider({
+      url: googleMapUrl,
+    }),
+  )
+
+  // 直接把这个 Promise 传给 fromProviderAsync
+  const terrian = await Cesium.createWorldTerrainAsync()
+  const viewer = markRaw(
+    new Cesium.Viewer(mapRef.value, {
+      terrainProvider: terrian,
+      baseLayer: googleLayer,
+      geocoder: false, // 1. 关闭右上角第一个：放大镜（地名查找）
+      homeButton: false, // 2. 关闭右上角第二个：小房子（视角复位）
+      sceneModePicker: false, // 3. 关闭右上角第三个：星球网格（维度切换）
+      baseLayerPicker: false, // 4. 关闭右上角第四个：地图切换（底图选择）
+      navigationHelpButton: false, // 5. 关闭右上角第五个：问号（帮助说明）
+    }),
+  )
+
   viewerRef.value = viewer
+  viewerRef.value.camera
+  // if (viewer.bottomContainer) viewer.bottomContainer.style.display = 'none'
 
-  //   // 2. 添加影像图层TS
-  const xyz = new Cesium.UrlTemplateImageryProvider({
-    url: '//data.mars3d.cn/tile/img/{z}/{x}/{y}.jpg',
-  })
-  viewer.imageryLayers.addImageryProvider(xyz)
+  //............................onMounted区域.....................................
+  // 加载 GeoJSON 数据
 
-  // 3. 地形与深度监测
-  viewer.terrainProvider = await Cesium.CesiumTerrainProvider.fromUrl('//data.mars3d.cn/terrain')
-  viewer.scene.globe.depthTestAgainstTerrain = true
+  //............................onMounted区域.....................................
+}
+//==============================initCesium========================================================
+
+onMounted(async () => {
+  try {
+    await initCesium() // 加上 await，让整个初始化流程职责明确
+    console.log('Cesium 地图及数据全部加载并定位完毕！')
+  } catch (error) {
+    console.error('初始化流程中捕获到未处理的错误:', error)
+    // 3. 处理 TS 中 catch 块的 unknown 类型错误
+    errorMessage.value = error instanceof Error ? error.message : '看控制台，cesium初始化出现问题'
+  }
 })
-// 销毁时释放内存
-onUnmounted(() => {
+
+onBeforeUnmount(() => {
   if (viewerRef.value) {
     viewerRef.value.destroy()
+    viewerRef.value = null
   }
 })
 </script>
 
 <style scoped>
-.map-container {
-  margin: 0;
-  overflow: hidden;
-  background: #fff;
+/* 在这里编写你的样式代码 */
+.map_wrapper {
+  position: relative;
+}
+#cesiumContainer {
+  position: absolute;
+  /* background-color: #181717; */
   width: 100%;
   height: 100vh;
-  position: absolute;
-  top: 0;
-  left: 0;
 }
-
-#map {
-  width: 100%;
-  height: 100%;
+.error_overLaye {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(235, 11, 11, 0.945);
+  color: white;
+  padding: 10px 20px;
+  border-radius: 6px;
+  font-weight: 600;
+  z-index: 1000;
+}
+/* 隐藏 Cesium 的 logo */
+:deep(.cesium-viewer-bottom) {
+  display: none !important;
 }
 </style>
